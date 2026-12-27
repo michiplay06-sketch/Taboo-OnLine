@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Taboo Web</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #f0f2f5;
+        }
+        #game-container {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+            text-align: center;
+            width: 90%;
+            max-width: 420px;
+        }
+        .hidden { display: none !important; }
+        
+        /* Intestazione di gioco */
+        .header-stats {
+            display: flex;
+            justify-content: space-between;
+            font-size: 1.2rem;
+            font-weight: bold;
+            margin-bottom: 1rem;
+            padding-bottom: 0.5rem;
+            border-bottom: 2px solid #eee;
+        }
+        #timer-display { color: #d9534f; }
+        #score-display { color: #0275d8; }
+
+        /* Carta */
+        .target-word {
+            font-size: 2.3rem;
+            font-weight: bold;
+            color: #333;
+            margin: 1rem 0;
+            text-transform: uppercase;
+        }
+        .taboo-list {
+            list-style: none;
+            padding: 0;
+            color: #d9534f;
+            font-size: 1.2rem;
+            margin: 1.5rem 0;
+        }
+        .taboo-list li {
+            margin: 0.5rem 0;
+            padding: 0.4rem;
+            background-color: #fdf2f2;
+            border-radius: 6px;
+            font-weight: 500;
+        }
+
+        /* Input e Pulsanti */
+        .timer-setting {
+            margin: 1.5rem 0;
+            font-size: 1.1rem;
+        }
+        .timer-setting input {
+            width: 70px;
+            padding: 8px;
+            font-size: 1.1rem;
+            text-align: center;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            margin-left: 8px;
+        }
+        .controls {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 1rem;
+        }
+        button {
+            padding: 12px 14px;
+            font-size: 1rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            color: white;
+            transition: opacity 0.2s;
+            flex: 1;
+        }
+        button:hover { opacity: 0.9; }
+        .btn-start { background-color: #0275d8; width: 100%; font-size: 1.2rem; }
+        .btn-wrong { background-color: #d9534f; }
+        .btn-pass { background-color: #f0ad4e; }
+        .btn-got { background-color: #5cb85c; }
+        .btn-end {
+            background-color: #6c757d;
+            width: 100%;
+            margin-top: 0.5rem;
+            font-size: 0.9rem;
+            padding: 8px;
+        }
+
+        /* Risultati */
+        .results-summary {
+            text-align: left;
+            background: #f8f9fa;
+            padding: 1rem;
+            border-radius: 8px;
+            margin: 1.5rem 0;
+            font-size: 1.1rem;
+        }
+        .results-summary p { margin: 0.5rem 0; }
+        .final-score {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #0275d8;
+            margin: 0.5rem 0;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+
+    <!-- SCHERMATA INIZIALE -->
+    <div id="start-screen">
+        <h1>Taboo Web</h1>
+        <p>Descrivi la parola senza usare quelle vietate!</p>
+        <div class="timer-setting">
+            <label for="timer-input">Durata turno (secondi):</label>
+            <input type="number" id="timer-input" value="60" min="10" max="300">
+        </div>
+        <button class="btn-start" onclick="startGame()">Inizia Gioco</button>
+    </div>
+
+    <!-- SCHERMATA DI GIOCO -->
+    <div id="play-screen" class="hidden">
+        <div class="header-stats">
+            <span id="timer-display">Tempo: 60s</span>
+            <span id="score-display">Punti: 0</span>
+        </div>
+        
+        <div id="target-word" class="target-word">...</div>
+        <ul id="taboo-list" class="taboo-list"></ul>
+        
+        <div class="controls">
+            <button class="btn-wrong" onclick="handleAnswer(-1)">Errore (-1)</button>
+            <button class="btn-pass" onclick="handleAnswer(0)">Passa (0)</button>
+            <button class="btn-got" onclick="handleAnswer(1)">Giusta (+1)</button>
+        </div>
+        <button class="btn-end" onclick="endGame()">Termina Partita</button>
+    </div>
+
+    <!-- SCHERMATA RISULTATI -->
+    <div id="result-screen" class="hidden">
+        <h1>Tempo Scaduto!</h1>
+        <div class="final-score" id="final-score">Punteggio: 0</div>
+        <div class="results-summary">
+            <p>✅ Indovinate (+1): <strong id="res-correct">0</strong></p>
+            <p>⏭️ Passate (0): <strong id="res-pass">0</strong></p>
+            <p>❌ Errori / Tabù (-1): <strong id="res-wrong">0</strong></p>
+        </div>
+        <button class="btn-start" onclick="resetToStart()">Nuova Partita</button>
+    </div>
+
+</div>
+
+<script>
+    // Mazzo base di parole di uso quotidiano
+    const originalDeck = [
+        { word: "Cane", taboo: ["Animale", "Abbaiare", "Fedele", "Cuccia", "Gatto"] },
+        { word: "Mare", taboo: ["Acqua", "Spiaggia", "Blu", "Oceano", "Sale"] },
+        { word: "Pizza", taboo: ["Cibo", "Napoli", "Pomodoro", "Forno", "Mozzarella"] },
+        { word: "Aereo", taboo: ["Volare", "Cielo", "Viaggio", "Ali", "Aeroporto"] },
+        { word: "Orologio", taboo: ["Tempo", "Ore", "Polso", "Tic-tac", "Lancette"] },
+        { word: "Computer", taboo: ["PC", "Schermo", "Tastiera", "Internet", "Mouse"] },
+        { word: "Caffè", taboo: ["Tazza", "Bere", "Sveglia", "Caldo", "Bar"] },
+        { word: "Scuola", taboo: ["Studiare", "Maestro", "Compiti", "Classe", "Banchi"] },
+        { word: "Automobile", taboo: ["Guidare", "Ruote", "Strada", "Motore", "Benzina"] },
+        { word: "Chitarra", taboo: ["Musica", "Suonare", "Corde", "Rock", "Strumento"] },
+        { word: "Sole", taboo: ["Caldo", "Luce", "Cielo", "Estate", "Stella"] },
+        { word: "Libro", taboo: ["Leggere", "Pagine", "Storia", "Biblioteca", "Autore"] },
+        { word: "Calcio", taboo: ["Pallone", "Squadra", "Gol", "Campo", "Arbitro"] },
+        { word: "Ghiaccio", taboo: ["Freddo", "Acqua", "Inverno", "Cubetto", "Neve"] },
+        { word: "Telefono", taboo: ["Chiamare", "Numero", "Cellulare", "Messaggio", "Suonare"] },
+        { word: "Frigorifero", taboo: ["Freddo", "Cucina", "Cibo", "Latte", "Sportello"] },
+        { word: "Ombrello", taboo: ["Pioggia", "Aprire", "Bagno", "Vento", "Manico"] },
+        { word: "Specchio", taboo: ["Riflesso", "Vetro", "Guardare", "Bagno", "Immagine"] },
+        { word: "Ascensore", taboo: ["Piano", "Salire", "Scendere", "Pulsante", "Cabina"] },
+        { word: "Passaporto", taboo: ["Viaggio", "Documento", "Estero", "Frontiera", "Timbro"] },
+        { word: "Semaforo", taboo: ["Rosso", "Verde", "Giallo", "Incrocio", "Strada"] },
+        { word: "Dentista", taboo: ["Denti", "Carie", "Trapano", "Studio", "Malattia"] },
+        { word: "Cuscino", taboo: ["Letto", "Dormire", "Testa", "Federa", "Soffice"] },
+        { word: "Treno", taboo: ["Binari", "Stazione", "Vagone", "Biglietto", "Velocità"] },
+        { word: "Cinema", taboo: ["Film", "Schermo", "Popcorn", "Sala", "Poltrona"] },
+        { word: "Chiave", taboo: ["Serratura", "Porta", "Aprire", "Mazzo", "Metallo"] },
+        { word: "Farmacia", taboo: ["Medicine", "Ricetta", "Pillole", "Salute", "Croce"] },
+        { word: "Bicicletta", taboo: ["Pedali", "Ruote", "Catena", "Sella", "Manubrio"] },
+        { word: "Piscina", taboo: ["Nuotare", "Acqua", "Cloro", "Tuffo", "Vasca"] },
+        { word: "Valigia", taboo: ["Viaggio", "Vestiti", "Ruote", "Partire", "Bagaglio"] },
+        { word: "Forbici", taboo: ["Tagliare", "Carta", "Lame", "Manici", "Stoffa"] },
+        { word: "Astronauta", taboo: ["Spazio", "Luna", "Razzo", "Tuta", "NASA"] },
+        { word: "Vulcano", taboo: ["Lava", "Eruzione", "Cratere", "Cenere", "Montagna"] },
+        { word: "Pinguino", taboo: ["Ghiaccio", "Polo", "Bianco", "Nero", "Uccello"] },
+        { word: "Bussola", taboo: ["Nord", "Ago", "Orientamento", "Magnetica", "Mappe"] },
+        { word: "Piramide", taboo: ["Egitto", "Faraone", "Deserto", "Triangolo", "Tomba"] },
+        { word: "Lampadina", taboo: ["Luce", "Elettricità", "Accendere", "Vetro", "Watt"] },
+        { word: "Faro", taboo: ["Mare", "Nave", "Luce", "Costa", "Porto"] },
+        { word: "Calamita", taboo: ["Ferro", "Attrarre", "Polo", "Magnete", "Metallo"] },
+        { word: "Meteorite", taboo: ["Spazio", "Cielo", "Cratere", "Roccia", "Cadere"] },
+        { word: "Albero", taboo: ["Foglie", "Tronco", "Radici", "Bosco", "Rami"] },
+        { word: "Fulmine", taboo: ["Temporale", "Tuono", "Lampo", "Cielo", "Scarica"] },
+        { word: "Sabbia", taboo: ["Spiaggia", "Deserto", "Granelli", "Castello", "Mare"] },
+        { word: "Cascata", taboo: ["Acqua", "Salto", "Fiume", "Roccia", "Rumore"] },
+        { word: "Isola", taboo: ["Mare", "Acqua", "Terra", "Circondato", "Arcipelago"] },
+        { word: "Neve", taboo: ["Bianco", "Freddo", "Inverno", "Fiocchi", "Sciare"] },
+        { word: "Fiume", taboo: ["Acqua", "Corrente", "Ponte", "Sponde", "Foce"] },
+        { word: "Arcobaleno", taboo: ["Colori", "Pioggia", "Sole", "Cielo", "Arco"] },
+        { word: "Pianoforte", taboo: ["Tasti", "Musica", "Suonare", "Coda", "Strumento"] },
+        { word: "Fotografia", taboo: ["Foto", "Macchina", "Scattare", "Immagine", "Obiettivo"] },
+        { word: "Teatro", taboo: ["Palco", "Attori", "Sipario", "Spettacolo", "Platea"] },
+        { word: "Museo", taboo: ["Quadri", "Arte", "Mostra", "Statue", "Visitare"] },
+        { word: "Giornale", taboo: ["Notizie", "Articoli", "Carta", "Edicola", "Leggere"] },
+        { word: "Radio", taboo: ["Musica", "Ascoltare", "Onde", "Stazione", "Speaker"] },
+        { word: "Ospedale", taboo: ["Medici", "Corsia", "Pronto", "Soccorso", "Pazienti"] },
+        { word: "Ristorante", taboo: ["Mangiare", "Cameriere", "Menu", "Tavolo", "Conto"] },
+        { word: "Supermercato", taboo: ["Carrello", "Spesa", "Cassa", "Corsie", "Prodotti"] },
+        { word: "Ponte", taboo: ["Attraversare", "Fiume", "Strada", "Pilastri", "Campata"] },
+        { word: "Castello", taboo: ["Torri", "Medioevo", "Re", "Mura", "Fossato"] },
+        { word: "Stadio", taboo: ["Partita", "Tribuna", "Tifosi", "Campo", "Spalti"] }
+    ];
+
+    let deck = [];
+    let score = 0;
+    let correctCount = 0;
+    let passCount = 0;
+    let wrongCount = 0;
+    let timeLeft = 60;
+    let timerInterval = null;
+
+    function startGame() {
+        // Legge il tempo impostato dall'utente
+        const inputTime = parseInt(document.getElementById('timer-input').value, 10);
+        timeLeft = (!isNaN(inputTime) && inputTime >= 10) ? inputTime : 60;
+
+        // Resetta il mazzo e i contatori
+        deck = [...originalDeck];
+        score = 0;
+        correctCount = 0;
+        passCount = 0;
+        wrongCount = 0;
+
+        updateStatsUI();
+
+        // Cambia schermata
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('result-screen').classList.add('hidden');
+        document.getElementById('play-screen').classList.remove('hidden');
+
+        // Mostra la prima carta e avvia il timer
+        nextCard();
+        clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+            timeLeft--;
+            updateStatsUI();
+            if (timeLeft <= 0) {
+                endGame();
+            }
+        }, 1000);
+    }
+
+    function updateStatsUI() {
+        document.getElementById('timer-display').innerText = `Tempo: ${timeLeft}s`;
+        document.getElementById('score-display').innerText = `Punti: ${score}`;
+    }
+
+    function nextCard() {
+        if (deck.length === 0) {
+            endGame();
+            return;
+        }
+        const randomIndex = Math.floor(Math.random() * deck.length);
+        const card = deck.splice(randomIndex, 1)[0];
+        
+        document.getElementById('target-word').innerText = card.word;
+        
+        const list = document.getElementById('taboo-list');
+        list.innerHTML = "";
+        card.taboo.forEach(item => {
+            const li = document.createElement('li');
+            li.textContent = item;
+            list.appendChild(li);
+        });
+    }
+
+    function handleAnswer(points) {
+        score += points;
+        if (points === 1) correctCount++;
+        else if (points === 0) passCount++;
+        else if (points === -1) wrongCount++;
+
+        updateStatsUI();
+        nextCard();
+    }
+
+    function endGame() {
+        clearInterval(timerInterval);
+
+        document.getElementById('play-screen').classList.add('hidden');
+        document.getElementById('result-screen').classList.remove('hidden');
+
+        document.getElementById('final-score').innerText = `Punteggio: ${score}`;
+        document.getElementById('res-correct').innerText = correctCount;
+        document.getElementById('res-pass').innerText = passCount;
+        document.getElementById('res-wrong').innerText = wrongCount;
+    }
+
+    function resetToStart() {
+        clearInterval(timerInterval);
+        document.getElementById('result-screen').classList.add('hidden');
+        document.getElementById('start-screen').classList.remove('hidden');
+    }
+</script>
+
+</body>
+</html>
