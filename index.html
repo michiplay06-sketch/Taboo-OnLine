@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Taboo Web</title>
+    <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#22124a;--bg:#3b1d8f;--bg2:#27125f;--paper:#fff;--sun:#ffd23f;--no:#e5484d;--ok:#1f9d63;--soft:#f1edfb}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;display:flex;justify-content:center;align-items:center;padding:16px;font-family:Nunito,system-ui,sans-serif;color:var(--ink);background:radial-gradient(circle at 50% 0,var(--bg),var(--bg2)) fixed}
+#game-container{width:100%;max-width:420px;text-align:center}
+#start-screen,#result-screen{background:var(--paper);padding:2rem 1.5rem;border-radius:24px;box-shadow:0 10px 0 rgba(0,0,0,.25)}
+.hidden{display:none!important}
+h1,.target-word,.final-score{font-family:"Lilita One",Impact,sans-serif;font-weight:400}
+h1{font-size:3rem;margin:0 0 .5rem;line-height:1}
+.timer-setting{margin:1.5rem 0;font-weight:700}
+.timer-setting input{width:80px;margin-left:8px;padding:8px;font:inherit;text-align:center;border:2px solid var(--ink);border-radius:10px}
+.header-stats{display:flex;justify-content:space-between;color:#fff;font-weight:900;font-size:1.3rem}
+.header-stats span{font-variant-numeric:tabular-nums}
+.bar{height:10px;margin:10px 0 18px;background:rgba(255,255,255,.2);border-radius:9px;overflow:hidden}
+#time-bar{height:100%;width:100%;background:var(--sun);transition:width 1s linear}
+#play-screen.urgent #time-bar{background:var(--no)}
+#card{background:var(--paper);border-radius:24px;overflow:hidden;box-shadow:0 10px 0 rgba(0,0,0,.25)}
+#card.deal{animation:deal .25s ease-out}
+@keyframes deal{from{transform:translateY(12px) rotate(2deg);opacity:.3}}
+.target-word{background:var(--sun);padding:1.2rem .5rem;font-size:clamp(1.8rem,9vw,2.6rem);text-transform:uppercase;overflow-wrap:anywhere}
+.taboo-list{list-style:none;margin:0;padding:.75rem 1.25rem 1rem;font-size:1.3rem;font-weight:700}
+.taboo-list li{padding:.55rem}
+.taboo-list li+li{border-top:2px solid var(--soft)}
+.controls{display:flex;gap:10px;margin:24px 0 14px}
+button{flex:1;padding:14px 8px;font:900 1rem Nunito,system-ui,sans-serif;color:#fff;border:0;border-radius:14px;cursor:pointer;box-shadow:0 5px 0 rgba(0,0,0,.3)}
+button:active{transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+.btn-start{width:100%;background:var(--bg);font-size:1.2rem}
+.btn-wrong{background:var(--no)}.btn-pass{background:#e9e3fa;color:var(--ink)}.btn-got{background:var(--ok)}
+.btn-end{background:none;box-shadow:none;text-decoration:underline;font-weight:700}
+.final-score{font-size:2.4rem;color:var(--bg)}
+.results-summary{text-align:left;background:var(--soft);padding:.5rem 1rem;border-radius:14px;margin:1.25rem 0;font-weight:700}
+.results-summary strong{float:right}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div id="game-container">
+
+    <!-- SCHERMATA INIZIALE -->
+    <div id="start-screen">
+        <h1>Taboo Web</h1>
+        <p>Descrivi la parola senza usare quelle vietate!</p>
+        <div class="timer-setting">
+            <label for="timer-input">Durata turno (secondi):</label>
+            <input type="number" id="timer-input" value="60" min="10" max="300">
+        </div>
+        <button class="btn-start" onclick="startGame()">Inizia Gioco</button>
+    </div>
+
+    <!-- SCHERMATA DI GIOCO -->
+    <div id="play-screen" class="hidden">
+        <div class="header-stats">
+            <span id="timer-display">Tempo: 60s</span>
+            <span id="score-display">Punti: 0</span>
+        </div>
+        
+        <div class="bar"><div id="time-bar"></div></div>
+        <div id="card">
+        <div id="target-word" class="target-word">...</div>
+        <ul id="taboo-list" class="taboo-list"></ul>
+        </div>
+        
+        <div class="controls">
+            <button class="btn-wrong" onclick="handleAnswer(-1)">Errore (-1)</button>
+            <button class="btn-pass" onclick="handleAnswer(0)">Passa (0)</button>
+            <button class="btn-got" onclick="handleAnswer(1)">Giusta (+1)</button>
+        </div>
+        <button class="btn-end" onclick="endGame()">Termina Partita</button>
+    </div>
+
+    <!-- SCHERMATA RISULTATI -->
+    <div id="result-screen" class="hidden">
+        <h1 id="result-title">Tempo scaduto!</h1>
+        <div class="final-score" id="final-score">Punteggio: 0</div>
+        <div class="results-summary">
+            <p>✅ Indovinate (+1): <strong id="res-correct">0</strong></p>
+            <p>⏭️ Passate (0): <strong id="res-pass">0</strong></p>
+            <p>❌ Errori / Tabù (-1): <strong id="res-wrong">0</strong></p>
+        </div>
+        <button class="btn-start" onclick="resetToStart()">Nuova Partita</button>
+    </div>
+
+</div>
+
+<script>
+    // Mazzo base di parole di uso quotidiano
+    const originalDeck = [
+        { word: "Cane", taboo: ["Animale", "Abbaiare", "Fedele", "Cuccia", "Gatto"] },
+        { word: "Mare", taboo: ["Acqua", "Spiaggia", "Blu", "Oceano", "Sale"] },
+        { word: "Pizza", taboo: ["Cibo", "Napoli", "Pomodoro", "Forno", "Mozzarella"] },
+        { word: "Aereo", taboo: ["Volare", "Cielo", "Viaggio", "Ali", "Aeroporto"] },
+        { word: "Orologio", taboo: ["Tempo", "Ore", "Polso", "Tic-tac", "Lancette"] },
+        { word: "Computer", taboo: ["PC", "Schermo", "Tastiera", "Internet", "Mouse"] },
+        { word: "Caffè", taboo: ["Tazza", "Bere", "Sveglia", "Caldo", "Bar"] },
+        { word: "Scuola", taboo: ["Studiare", "Maestro", "Compiti", "Classe", "Banchi"] },
+        { word: "Automobile", taboo: ["Guidare", "Ruote", "Strada", "Motore", "Benzina"] },
+        { word: "Chitarra", taboo: ["Musica", "Suonare", "Corde", "Rock", "Strumento"] },
+        { word: "Sole", taboo: ["Caldo", "Luce", "Cielo", "Estate", "Stella"] },
+        { word: "Libro", taboo: ["Leggere", "Pagine", "Storia", "Biblioteca", "Autore"] },
+        { word: "Calcio", taboo: ["Pallone", "Squadra", "Gol", "Campo", "Arbitro"] },
+        { word: "Ghiaccio", taboo: ["Freddo", "Acqua", "Inverno", "Cubetto", "Neve"] },
+        { word: "Telefono", taboo: ["Chiamare", "Numero", "Cellulare", "Messaggio", "Suonare"] },
+        { word: "Frigorifero", taboo: ["Freddo", "Cucina", "Cibo", "Latte", "Sportello"] },
+        { word: "Ombrello", taboo: ["Pioggia", "Aprire", "Bagnato", "Vento", "Manico"] },
+        { word: "Specchio", taboo: ["Riflesso", "Vetro", "Guardare", "Bagno", "Immagine"] },
+        { word: "Ascensore", taboo: ["Piano", "Salire", "Scendere", "Pulsante", "Cabina"] },
+        { word: "Passaporto", taboo: ["Viaggio", "Documento", "Estero", "Frontiera", "Timbro"] },
+        { word: "Semaforo", taboo: ["Rosso", "Verde", "Giallo", "Incrocio", "Strada"] },
+        { word: "Dentista", taboo: ["Denti", "Carie", "Trapano", "Studio", "Malattia"] },
+        { word: "Cuscino", taboo: ["Letto", "Dormire", "Testa", "Federa", "Soffice"] },
+        { word: "Treno", taboo: ["Binari", "Stazione", "Vagone", "Biglietto", "Velocità"] },
+        { word: "Cinema", taboo: ["Film", "Schermo", "Popcorn", "Sala", "Poltrona"] },
+        { word: "Chiave", taboo: ["Serratura", "Porta", "Aprire", "Mazzo", "Metallo"] },
+        { word: "Farmacia", taboo: ["Medicine", "Ricetta", "Pillole", "Salute", "Croce"] },
+        { word: "Bicicletta", taboo: ["Pedali", "Ruote", "Catena", "Sella", "Manubrio"] },
+        { word: "Piscina", taboo: ["Nuotare", "Acqua", "Cloro", "Tuffo", "Vasca"] },
+        { word: "Valigia", taboo: ["Viaggio", "Vestiti", "Ruote", "Partire", "Bagaglio"] },
+        { word: "Forbici", taboo: ["Tagliare", "Carta", "Lame", "Manici", "Stoffa"] },
+        { word: "Astronauta", taboo: ["Spazio", "Luna", "Razzo", "Tuta", "NASA"] },
+        { word: "Vulcano", taboo: ["Lava", "Eruzione", "Cratere", "Cenere", "Montagna"] },
+        { word: "Pinguino", taboo: ["Ghiaccio", "Polo", "Bianco", "Nero", "Uccello"] },
+        { word: "Bussola", taboo: ["Nord", "Ago", "Orientamento", "Magnetica", "Mappe"] },
+        { word: "Piramide", taboo: ["Egitto", "Faraone", "Deserto", "Triangolo", "Tomba"] },
+        { word: "Lampadina", taboo: ["Luce", "Elettricità", "Accendere", "Vetro", "Watt"] },
+        { word: "Faro", taboo: ["Mare", "Nave", "Luce", "Costa", "Porto"] },
+        { word: "Calamita", taboo: ["Ferro", "Attrarre", "Polo", "Magnete", "Metallo"] },
+        { word: "Meteorite", taboo: ["Spazio", "Cielo", "Cratere", "Roccia", "Cadere"] },
+        { word: "Albero", taboo: ["Foglie", "Tronco", "Radici", "Bosco", "Rami"] },
+        { word: "Fulmine", taboo: ["Temporale", "Tuono", "Lampo", "Cielo", "Scarica"] },
+        { word: "Sabbia", taboo: ["Spiaggia", "Deserto", "Granelli", "Castello", "Mare"] },
+        { word: "Cascata", taboo: ["Acqua", "Salto", "Fiume", "Roccia", "Rumore"] },
+        { word: "Isola", taboo: ["Mare", "Acqua", "Terra", "Circondato", "Arcipelago"] },
+        { word: "Neve", taboo: ["Bianco", "Freddo", "Inverno", "Fiocchi", "Sciare"] },
+        { word: "Fiume", taboo: ["Acqua", "Corrente", "Ponte", "Sponde", "Foce"] },
+        { word: "Arcobaleno", taboo: ["Colori", "Pioggia", "Sole", "Cielo", "Arco"] },
+        { word: "Pianoforte", taboo: ["Tasti", "Musica", "Suonare", "Coda", "Strumento"] },
+        { word: "Fotografia", taboo: ["Foto", "Macchina", "Scattare", "Immagine", "Obiettivo"] },
+        { word: "Teatro", taboo: ["Palco", "Attori", "Sipario", "Spettacolo", "Platea"] },
+        { word: "Museo", taboo: ["Quadri", "Arte", "Mostra", "Statue", "Visitare"] },
+        { word: "Giornale", taboo: ["Notizie", "Articoli", "Carta", "Edicola", "Leggere"] },
+        { word: "Radio", taboo: ["Musica", "Ascoltare", "Onde", "Stazione", "Speaker"] },
+        { word: "Ospedale", taboo: ["Medici", "Corsia", "Pronto", "Soccorso", "Pazienti"] },
+        { word: "Ristorante", taboo: ["Mangiare", "Cameriere", "Menu", "Tavolo", "Conto"] },
+        { word: "Supermercato", taboo: ["Carrello", "Spesa", "Cassa", "Corsie", "Prodotti"] },
+        { word: "Ponte", taboo: ["Attraversare", "Fiume", "Strada", "Pilastri", "Campata"] },
+        { word: "Castello", taboo: ["Torri", "Medioevo", "Re", "Mura", "Fossato"] },
+        { word: "Stadio", taboo: ["Partita", "Tribuna", "Tifosi", "Campo", "Spalti"] },
+        { word: "Gatto", taboo: ["Felino", "Miagolare", "Fusa", "Baffi", "Cane"] },
+        { word: "Cavallo", taboo: ["Cavalcare", "Sella", "Galoppo", "Fantino", "Nitrito"] },
+        { word: "Elefante", taboo: ["Proboscide", "Zanne", "Grande", "Africa", "Grigio"] },
+        { word: "Giraffa", taboo: ["Collo", "Alta", "Macchie", "Africa", "Savana"] },
+        { word: "Delfino", taboo: ["Mare", "Pesce", "Intelligente", "Saltare", "Mammifero"] },
+        { word: "Ape", taboo: ["Miele", "Alveare", "Pungere", "Fiori", "Regina"] },
+        { word: "Ragno", taboo: ["Tela", "Zampe", "Otto", "Insetto", "Paura"] },
+        { word: "Squalo", taboo: ["Pesce", "Denti", "Pinna", "Mare", "Mordere"] },
+        { word: "Gelato", taboo: ["Cono", "Freddo", "Gusti", "Estate", "Coppetta"] },
+        { word: "Cioccolato", taboo: ["Cacao", "Dolce", "Fondente", "Latte", "Tavoletta"] },
+        { word: "Lasagne", taboo: ["Pasta", "Forno", "Ragù", "Besciamella", "Strati"] },
+        { word: "Formaggio", taboo: ["Latte", "Mucca", "Parmigiano", "Buchi", "Topo"] },
+        { word: "Banana", taboo: ["Frutto", "Giallo", "Scimmia", "Buccia", "Tropicale"] },
+        { word: "Anguria", taboo: ["Frutto", "Estate", "Rossa", "Semi", "Verde"] },
+        { word: "Pane", taboo: ["Farina", "Forno", "Fornaio", "Michetta", "Lievito"] },
+        { word: "Vino", taboo: ["Uva", "Bicchiere", "Rosso", "Cantina", "Bere"] },
+        { word: "Miele", taboo: ["Api", "Dolce", "Vasetto", "Giallo", "Alveare"] },
+        { word: "Medico", taboo: ["Dottore", "Ospedale", "Malato", "Curare", "Visita"] },
+        { word: "Pompiere", taboo: ["Fuoco", "Incendio", "Acqua", "Camion", "Spegnere"] },
+        { word: "Cuoco", taboo: ["Cucinare", "Ristorante", "Chef", "Cappello", "Piatti"] },
+        { word: "Pilota", taboo: ["Aereo", "Guidare", "Volare", "Formula", "Cabina"] },
+        { word: "Idraulico", taboo: ["Tubi", "Acqua", "Rubinetto", "Perdita", "Lavandino"] },
+        { word: "Parrucchiere", taboo: ["Capelli", "Taglio", "Forbici", "Phon", "Piega"] },
+        { word: "Mago", taboo: ["Magia", "Bacchetta", "Trucco", "Cilindro", "Coniglio"] },
+        { word: "Pirata", taboo: ["Nave", "Tesoro", "Benda", "Uncino", "Pappagallo"] },
+        { word: "Re", taboo: ["Corona", "Trono", "Regina", "Castello", "Regno"] },
+        { word: "Lavatrice", taboo: ["Vestiti", "Panni", "Lavare", "Detersivo", "Centrifuga"] },
+        { word: "Televisione", taboo: ["Schermo", "Canale", "Telecomando", "Programmi", "Guardare"] },
+        { word: "Divano", taboo: ["Sedersi", "Salotto", "Cuscini", "Comodo", "Poltrona"] },
+        { word: "Letto", taboo: ["Dormire", "Materasso", "Cuscino", "Camera", "Lenzuola"] },
+        { word: "Doccia", taboo: ["Lavarsi", "Acqua", "Bagno", "Sapone", "Vasca"] },
+        { word: "Candela", taboo: ["Fiamma", "Cera", "Luce", "Stoppino", "Compleanno"] },
+        { word: "Martello", taboo: ["Chiodo", "Battere", "Attrezzo", "Manico", "Thor"] },
+        { word: "Zaino", taboo: ["Spalle", "Scuola", "Borsa", "Libri", "Portare"] },
+        { word: "Occhiali", taboo: ["Vedere", "Lenti", "Occhi", "Vista", "Montatura"] },
+        { word: "Scarpe", taboo: ["Piedi", "Camminare", "Lacci", "Suola", "Indossare"] },
+        { word: "Cappello", taboo: ["Testa", "Indossare", "Sole", "Visiera", "Berretto"] },
+        { word: "Cravatta", taboo: ["Collo", "Nodo", "Camicia", "Elegante", "Giacca"] },
+        { word: "Anello", taboo: ["Dito", "Matrimonio", "Gioiello", "Oro", "Fidanzamento"] },
+        { word: "Regalo", taboo: ["Pacco", "Compleanno", "Natale", "Donare", "Sorpresa"] },
+        { word: "Natale", taboo: ["Dicembre", "Albero", "Babbo", "Regali", "Presepe"] },
+        { word: "Carnevale", taboo: ["Maschera", "Coriandoli", "Costume", "Venezia", "Febbraio"] },
+        { word: "Matrimonio", taboo: ["Sposi", "Chiesa", "Anello", "Abito", "Nozze"] },
+        { word: "Compleanno", taboo: ["Torta", "Candeline", "Anni", "Festa", "Auguri"] },
+        { word: "Vacanza", taboo: ["Ferie", "Estate", "Viaggio", "Riposo", "Mare"] },
+        { word: "Campeggio", taboo: ["Tenda", "Sacco", "Natura", "Fuoco", "Roulotte"] },
+        { word: "Palestra", taboo: ["Allenamento", "Pesi", "Muscoli", "Sport", "Attrezzi"] },
+        { word: "Tennis", taboo: ["Racchetta", "Pallina", "Rete", "Campo", "Sinner"] },
+        { word: "Sci", taboo: ["Neve", "Montagna", "Inverno", "Racchette", "Discesa"] },
+        { word: "Pugilato", taboo: ["Pugni", "Guantoni", "Ring", "Boxe", "Combattere"] },
+        { word: "Montagna", taboo: ["Alta", "Cima", "Neve", "Scalare", "Alpi"] },
+        { word: "Deserto", taboo: ["Sabbia", "Caldo", "Cammello", "Secco", "Sahara"] },
+        { word: "Foresta", taboo: ["Alberi", "Bosco", "Verde", "Animali", "Amazzonia"] },
+        { word: "Luna", taboo: ["Notte", "Cielo", "Satellite", "Piena", "Astronauta"] },
+        { word: "Stella", taboo: ["Cielo", "Notte", "Brillare", "Cadente", "Sole"] },
+        { word: "Nuvola", taboo: ["Cielo", "Pioggia", "Bianca", "Vapore", "Coprire"] },
+        { word: "Nebbia", taboo: ["Vedere", "Grigio", "Umidità", "Foschia", "Autunno"] },
+        { word: "Fuoco", taboo: ["Fiamme", "Caldo", "Bruciare", "Incendio", "Camino"] },
+        { word: "Roma", taboo: ["Capitale", "Colosseo", "Italia", "Lazio", "Papa"] },
+        { word: "Venezia", taboo: ["Gondola", "Canali", "Laguna", "Acqua", "Carnevale"] },
+        { word: "Parigi", taboo: ["Francia", "Torre", "Eiffel", "Capitale", "Louvre"] },
+        { word: "Sogno", taboo: ["Dormire", "Notte", "Incubo", "Desiderio", "Letto"] },
+        { word: "Segreto", taboo: ["Nascondere", "Dire", "Confidare", "Mistero", "Sapere"] },
+        { word: "Bacio", taboo: ["Labbra", "Bocca", "Amore", "Dare", "Baciare"] },
+        { word: "Batteria", taboo: ["Carica", "Energia", "Telefono", "Pila", "Scarica"] },
+        { word: "Robot", taboo: ["Macchina", "Automa", "Metallo", "Intelligenza", "Programmare"] },
+        { word: "Password", taboo: ["Segreta", "Accesso", "Account", "Computer", "Codice"] },
+        { word: "Fotocopiatrice", taboo: ["Copia", "Carta", "Stampare", "Ufficio", "Foglio"] },
+        { word: "Calendario", taboo: ["Giorni", "Mesi", "Anno", "Data", "Appendere"] },
+    ];
+
+    let deck = [];
+    let score = 0;
+    let correctCount = 0;
+    let passCount = 0;
+    let wrongCount = 0;
+    let timeLeft = 60;
+    let timerInterval = null;
+    let turnTime = 60;
+
+    function startGame() {
+        // Legge il tempo impostato dall'utente
+        const inputTime = parseInt(document.getElementById('timer-input').value, 10);
+        timeLeft = (!isNaN(inputTime) && inputTime >= 10) ? inputTime : 60;
+
+        turnTime = timeLeft;
+        // Resetta il mazzo e i contatori
+        deck = [...originalDeck];
+        score = 0;
+        correctCount = 0;
+        passCount = 0;
+        wrongCount = 0;
+
+        updateStatsUI();
+
+        // Cambia schermata
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('result-screen').classList.add('hidden');
+        document.getElementById('play-screen').classList.remove('hidden');
+
+        // Mostra la prima carta e avvia il timer
+        nextCard();
+        clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+            timeLeft--;
+            updateStatsUI();
+            if (timeLeft <= 0) {
+                endGame();
+            }
+        }, 1000);
+    }
+
+    function updateStatsUI() {
+        document.getElementById('time-bar').style.width = `${Math.max(0, timeLeft / turnTime * 100)}%`;
+        document.getElementById('play-screen').classList.toggle('urgent', timeLeft <= 10);
+        document.getElementById('timer-display').innerText = `Tempo: ${timeLeft}s`;
+        document.getElementById('score-display').innerText = `Punti: ${score}`;
+    }
+
+    function nextCard() {
+        if (deck.length === 0) {
+            endGame();
+            return;
+        }
+        const randomIndex = Math.floor(Math.random() * deck.length);
+        const card = deck.splice(randomIndex, 1)[0];
+        
+        document.getElementById('target-word').innerText = card.word;
+        
+        const list = document.getElementById('taboo-list');
+        const el = document.getElementById('card');
+        el.classList.remove('deal');
+        void el.offsetWidth; // riavvia l'animazione
+        el.classList.add('deal');
+
+        list.innerHTML = "";
+        card.taboo.forEach(item => {
+            const li = document.createElement('li');
+            li.textContent = item;
+            list.appendChild(li);
+        });
+    }
+
+    function handleAnswer(points) {
+        score += points;
+        if (points === 1) correctCount++;
+        else if (points === 0) passCount++;
+        else if (points === -1) wrongCount++;
+
+        updateStatsUI();
+        nextCard();
+    }
+
+    function endGame() {
+        document.getElementById('result-title').innerText = timeLeft <= 0 ? 'Tempo scaduto!' : 'Partita finita';
+        clearInterval(timerInterval);
+
+        document.getElementById('play-screen').classList.add('hidden');
+        document.getElementById('result-screen').classList.remove('hidden');
+
+        document.getElementById('final-score').innerText = `Punteggio: ${score}`;
+        document.getElementById('res-correct').innerText = correctCount;
+        document.getElementById('res-pass').innerText = passCount;
+        document.getElementById('res-wrong').innerText = wrongCount;
+    }
+
+    function resetToStart() {
+        clearInterval(timerInterval);
+        document.getElementById('result-screen').classList.add('hidden');
+        document.getElementById('start-screen').classList.remove('hidden');
+    }
+</script>
+
+</body>
+</html>
